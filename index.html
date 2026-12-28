@@ -158,10 +158,28 @@ $("board").addEventListener("click", e => {
 });
 
 // Drag and drop for desktop
-$("board").addEventListener("dragstart", e => e.dataTransfer.setData("text/plain", e.target.dataset.id));
-$("board").addEventListener("dragover", e => e.preventDefault());
+function clearHighlight() {
+  document.querySelectorAll(".col.over").forEach(el => el.classList.remove("over"));
+}
+$("board").addEventListener("dragstart", e => {
+  const card = e.target.closest(".ticket");
+  if (card) e.dataTransfer.setData("text/plain", card.dataset.id);
+});
+$("board").addEventListener("dragover", e => {
+  e.preventDefault();
+  const col = e.target.closest(".col");
+  if (col && col.classList.contains("over")) return;
+  clearHighlight();
+  if (col) col.classList.add("over");
+});
+$("board").addEventListener("dragleave", e => {
+  const col = e.target.closest(".col");
+  if (col && !col.contains(e.relatedTarget)) col.classList.remove("over");
+});
+$("board").addEventListener("dragend", clearHighlight);
 $("board").addEventListener("drop", e => {
   e.preventDefault();
+  clearHighlight();
   const col = e.target.closest(".col");
   const order = orders.find(o => o.id === Number(e.dataTransfer.getData("text/plain")));
   if (!col || !order) return;
