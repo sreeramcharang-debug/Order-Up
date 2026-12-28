@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order Up: the club kitchen</title>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--wall:#e7ecec;--steel:#33434a;--paper:#fffdf4;--ink:#1f2426;--tomato:#c23b22;--basil:#27704a;--butter:#f2c14e;--text:#1f2426}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--wall:#171d20;--steel:#3d5058;--text:#eef2f2}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--wall);color:var(--text);font-family:'Courier Prime',monospace}
+header{background:var(--steel);color:#fff;padding:14px 16px;border-bottom:6px solid var(--butter)}
+h1,h2{font-family:Oswald,sans-serif;margin:0}
+main{max-width:1100px;margin:auto;padding:16px}
+form,.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+input,select,button{font:inherit;padding:8px;border:2px solid var(--steel);border-radius:4px;background:#fff;color:#1f2426}
+button{cursor:pointer;background:var(--butter);font-weight:700}
+button:disabled{opacity:.4;cursor:default}
+#error{color:var(--tomato);font-weight:700;width:100%}
+#board{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.col{border-top:10px solid var(--steel);padding-top:8px;min-height:160px}
+.col.over{background:#f2c14e44}
+.ticket{background:var(--paper);color:var(--ink);padding:12px;margin:10px 0;border-top:3px dashed var(--steel);box-shadow:0 3px 0 #0003;cursor:grab}
+.ticket h3{margin:0 0 6px;font-size:1.05rem;overflow-wrap:anywhere}
+.High{border-left:8px solid var(--tomato)}.Medium{border-left:8px solid var(--butter)}.Low{border-left:8px solid var(--basil)}
+.late{background:#ffe1da}
+.acts{display:flex;gap:6px;margin-top:8px}
+@media(max-width:700px){#board{grid-template-columns:1fr}form>*{width:100%}}
+</style>
+</head>
+<body>
+<header><h1>Order Up</h1>The club kitchen: every task is an order, every member a chef.</header>
+<main>
+<form id="form" novalidate>
+  <input id="title" placeholder="Order (task)" maxlength="60" aria-label="Task">
+  <input id="chef" placeholder="Chef (member)" maxlength="30" aria-label="Member">
+  <input id="date" type="date" aria-label="Deadline">
+  <select id="priority" aria-label="Priority"><option>High</option><option selected>Medium</option><option>Low</option></select>
+  <label><input id="outdoor" type="checkbox"> Outdoor task</label>
+  <button>Place order</button>
+  <div id="error" role="alert"></div>
+</form>
+<div class="bar"><label>Show chef <select id="filter"></select></label></div>
+<p id="summary"></p>
+<div id="board"></div>
+</main>
+<script>
+const STAGES = ["To Do", "In Progress", "Served"];
+const $ = id => document.getElementById(id);
+
+// Load saved orders. If storage is empty or broken, start with none.
+let orders = [];
+try { orders = JSON.parse(localStorage.getItem("orders")) || []; } catch (e) {}
+const weather = {}; // rain results, keyed by date
+
+function save() {
+  try { localStorage.setItem("orders", JSON.stringify(orders)); } catch (e) {}
+}
+function today() {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 10);
+}
+// Make typed text safe before putting it in HTML
+function safe(text) {
+  const div = document.createElement("div");
+  div.textContent = text;
+  return div.innerHTML.replace(/"/g, "&quot;");
+}
+
+// Public API (Open-Meteo): will it rain in Vellore on this date?
+async function checkRain(date) {
+  weather[date] = { state: "loading" };
+  render();
+  try {
+    const url = "https://api.open-meteo.com/v1/forecast?latitude=12.97&longitude=79.16" +
+      "&daily=precipitation_probability_max&timezone=Asia%2FKolkata&forecast_days=16";
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("bad response");
+    const daily = (await res.json()).daily;
+    const i = daily.time.indexOf(date);
+    weather[date] = { state: "done", chance: i < 0 ? null : daily.precipitation_probability_max[i] };
+  } catch (e) {
+    weather[date] = { state: "failed" };
+  }
+  render();
+}
+
+function rainLine(o) {
+  if (!o.outdoor || o.stage === 2) return "";
+  const w = weather[o.date];
+  if (!w || w.state === "loading") return "<div>Checking rain...</div>";
+  if (w.state === "failed") return `<div>Weather unavailable <button data-retry="${o.date}">Retry</button></div>`;
+  if (w.chance == null) return "<div>No forecast for this date yet</div>";
+  return w.chance >= 50
+    ? `<div><b>Rain likely (${w.chance}%). Plan an indoor backup.</b></div>`
+    : `<div>Rain chance ${w.chance}%</div>`;
+}
+
+function render() {
+  const chefs = [...new Set(orders.map(o => o.chef))];
+  const chosen = chefs.includes($("filter").value) ? $("filter").value : "";
+  $("filter").innerHTML = '<option value="">Everyone</option>' +
+    chefs.map(c => `<option>${safe(c)}</option>`).join("");
+  $("filter").value = chosen;
+
+  const served = orders.filter(o => o.stage === 2).length;
+  const perChef = chefs.map(c => {
+    const mine = orders.filter(o => o.chef === c);
+    return `${safe(c)}: ${mine.length} (${mine.filter(o => o.stage === 2).length} served)`;
+  });
+  $("summary").innerHTML = `<b>Total ${orders.length} | Pending ${orders.length - served} | Served ${served}</b><br>${perChef.join(" | ")}`;
+
+  $("board").innerHTML = STAGES.map((name, s) => {
+    const list = orders.filter(o => o.stage === s && (!chosen || o.chef === chosen));
+    const cards = list.map(o => {
+      const late = s < 2 && o.date < today();
+      return `<article class="ticket ${o.priority} ${late ? "late" : ""}" draggable="true" data-id="${o.id}">
+        <h3>${safe(o.title)}</h3>
+        <div>Chef: ${safe(o.chef)}</div>
+        <div>Due: ${o.date} ${late ? "<b>OVERDUE</b>" : ""}</div>
+        <div>Priority: ${o.priority}</div>${rainLine(o)}
+        <div class="acts">
+          <button data-move="-1" ${s === 0 ? "disabled" : ""} aria-label="Move back">&larr;</button>
+          <button data-move="1" ${s === 2 ? "disabled" : ""} aria-label="Move forward">&rarr;</button>
+          <button data-del>Delete</button>
+        </div></article>`;
+    }).join("");
+    return `<section class="col" data-stage="${s}"><h2>${name} (${list.length})</h2>${cards || "<p>No orders here.</p>"}</section>`;
+  }).join("");
+}
+
+$("form").addEventListener("submit", e => {
+  e.preventDefault();
+  const title = $("title").value.trim(), chef = $("chef").value.trim(), date = $("date").value;
+  if (!title || !chef || !date) return $("error").textContent = "Fill in the task, chef and deadline.";
+  if (date < today()) return $("error").textContent = "The deadline can't be in the past.";
+  $("error").textContent = "";
+  const order = { id: Date.now(), title, chef, date, priority: $("priority").value, outdoor: $("outdoor").checked, stage: 0 };
+  orders.push(order);
+  save();
+  e.target.reset();
+  render();
+  if (order.outdoor) checkRain(date);
+});
+
+// Buttons work on both mouse and touch screens
+$("board").addEventListener("click", e => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  if (btn.dataset.retry) return checkRain(btn.dataset.retry);
+  const id = Number(btn.closest(".ticket").dataset.id);
+  if (btn.hasAttribute("data-del")) orders = orders.filter(o => o.id !== id);
+  else orders.find(o => o.id === id).stage += Number(btn.dataset.move);
+  save();
+  render();
+});
+
+// Drag and drop for desktop
+$("board").addEventListener("dragstart", e => e.dataTransfer.setData("text/plain", e.target.dataset.id));
+$("board").addEventListener("dragover", e => e.preventDefault());
+$("board").addEventListener("drop", e => {
+  e.preventDefault();
+  const col = e.target.closest(".col");
+  const order = orders.find(o => o.id === Number(e.dataTransfer.getData("text/plain")));
+  if (!col || !order) return;
+  order.stage = Number(col.dataset.stage);
+  save();
+  render();
+});
+
+$("filter").addEventListener("change", render);
+render();
+[...new Set(orders.filter(o => o.outdoor).map(o => o.date))].forEach(checkRain);
+</script>
+</body>
+</html>
