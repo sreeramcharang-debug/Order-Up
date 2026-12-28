@@ -21,7 +21,8 @@ input,select,button{font:inherit;padding:8px;border:2px solid var(--steel);borde
 [aria-invalid="true"]{border-color:var(--tomato);background:#fff5f3}
 button{cursor:pointer;background:var(--butter);font-weight:700}
 button:disabled{opacity:.4;cursor:default}
-#error{color:var(--err);font-weight:700;width:100%}
+#error,#storage-msg{color:var(--err);font-weight:700;width:100%}
+#storage-msg:empty{display:none}
 #board{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
 .col{border-top:10px solid var(--steel);padding-top:8px;min-height:160px}
 .col.over{background:#f2c14e44}
@@ -53,6 +54,7 @@ button[data-move="1"]::after{content:" \2192"}
   <button>Place order</button>
   <div id="error" role="alert"></div>
 </form>
+<div id="storage-msg" role="alert"></div>
 <div class="bar"><label>Show chef <select id="filter"></select></label></div>
 <p id="summary"></p>
 <div id="board"></div>
@@ -61,13 +63,46 @@ button[data-move="1"]::after{content:" \2192"}
 const STAGES = ["To Do", "In Progress", "Served"];
 const $ = id => document.getElementById(id);
 
-// Load saved orders. If storage is empty or broken, start with none.
-let orders = [];
-try { orders = JSON.parse(localStorage.getItem("orders")) || []; } catch (e) {}
+let storageWarning = "";
+// Load saved orders. If storage is empty or broken, start cleanly.
+function loadOrders() {
+  try {
+    const raw = localStorage.getItem("orders");
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      storageWarning = "Saved orders were damaged, so the board started fresh.";
+      return [];
+    }
+    const valid = parsed.filter(o =>
+      o && typeof o === "object" &&
+      typeof o.id === "number" &&
+      typeof o.title === "string" &&
+      typeof o.chef === "string" &&
+      typeof o.date === "string" &&
+      ["High", "Medium", "Low"].includes(o.priority) &&
+      [0, 1, 2].includes(o.stage)
+    );
+    if (valid.length < parsed.length) {
+      storageWarning = "Some damaged saved orders were skipped.";
+    }
+    return valid;
+  } catch (e) {
+    storageWarning = "Could not read saved orders. Changes may not stay after refresh.";
+    return [];
+  }
+}
+let orders = loadOrders();
 const forecast = { state: "idle", byDate: {} }; // one shared 16-day forecast
 
 function save() {
-  try { localStorage.setItem("orders", JSON.stringify(orders)); } catch (e) {}
+  try {
+    localStorage.setItem("orders", JSON.stringify(orders));
+    storageWarning = "";
+  } catch (e) {
+    storageWarning = "Could not save changes (storage is full or blocked). They will be lost on refresh.";
+  }
+  $("storage-msg").textContent = storageWarning;
 }
 function today() {
   const d = new Date();
@@ -144,6 +179,7 @@ function chefKey(name) {
 }
 
 function render() {
+  $("storage-msg").textContent = storageWarning;
   const chefMap = new Map();
   orders.forEach(o => {
     const key = chefKey(o.chef);
