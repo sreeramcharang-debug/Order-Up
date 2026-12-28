@@ -1,6 +1,6 @@
 # AI use
 - Claude (Anthropic) wrote the first version of index.html and README.md.
-- Antigravity (Gemini) tested the app across desktop and mobile, set up Git, and made the six fixes (one commit at a time in plain HTML, CSS and JavaScript), commits, and screenshot:
+-  Google Antigravity (using Gemini) tested the app across desktop and mobile, set up Git, and made the six fixes (one commit at a time in plain HTML, CSS and JavaScript), commits, and screenshot:
   1. Highlight drop columns while dragging cards
   2. Merge chef names regardless of capitalization
   3. Add visible form labels, field highlighting, focus, a 2-year max date, and readable error colors
