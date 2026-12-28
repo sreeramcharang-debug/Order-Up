@@ -61,13 +61,14 @@ button[data-move="1"]::after{content:" \2192"}
 </main>
 <script>
 const STAGES = ["To Do", "In Progress", "Served"];
+const STORAGE_KEY = "orderUp_orders";
 const $ = id => document.getElementById(id);
 
 let storageWarning = "";
 // Load saved orders. If storage is empty or broken, start cleanly.
 function loadOrders() {
   try {
-    const raw = localStorage.getItem("orders");
+    const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) {
@@ -97,7 +98,7 @@ const forecast = { state: "idle", byDate: {} }; // one shared 16-day forecast
 
 function save() {
   try {
-    localStorage.setItem("orders", JSON.stringify(orders));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
     storageWarning = "";
   } catch (e) {
     storageWarning = "Could not save changes (storage is full or blocked). They will be lost on refresh.";
