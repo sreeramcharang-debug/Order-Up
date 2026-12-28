@@ -6,18 +6,22 @@
 <title>Order Up: the club kitchen</title>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light;--wall:#e7ecec;--steel:#33434a;--paper:#fffdf4;--ink:#1f2426;--tomato:#c23b22;--basil:#27704a;--butter:#f2c14e;--text:#1f2426}
-@media (prefers-color-scheme:dark){:root{color-scheme:dark;--wall:#171d20;--steel:#3d5058;--text:#eef2f2}}
+:root{color-scheme:light;--wall:#e7ecec;--steel:#33434a;--paper:#fffdf4;--ink:#1f2426;--tomato:#c23b22;--err:#9e2a16;--basil:#27704a;--butter:#f2c14e;--text:#1f2426}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--wall:#171d20;--steel:#3d5058;--err:#ff8a75;--text:#eef2f2}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--wall);color:var(--text);font-family:'Courier Prime',monospace}
 header{background:var(--steel);color:#fff;padding:14px 16px;border-bottom:6px solid var(--butter)}
 h1,h2{font-family:Oswald,sans-serif;margin:0}
 main{max-width:1100px;margin:auto;padding:16px}
-form,.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+form,.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:12px}
+.field{display:flex;flex-direction:column;gap:4px;font-size:.9rem;font-weight:700}
+.field input,.field select{font-weight:400}
+.check{display:flex;align-items:center;gap:6px;padding:8px 0}
 input,select,button{font:inherit;padding:8px;border:2px solid var(--steel);border-radius:4px;background:#fff;color:#1f2426}
+[aria-invalid="true"]{border-color:var(--tomato);background:#fff5f3}
 button{cursor:pointer;background:var(--butter);font-weight:700}
 button:disabled{opacity:.4;cursor:default}
-#error{color:var(--tomato);font-weight:700;width:100%}
+#error{color:var(--err);font-weight:700;width:100%}
 #board{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
 .col{border-top:10px solid var(--steel);padding-top:8px;min-height:160px}
 .col.over{background:#f2c14e44}
@@ -26,18 +30,18 @@ button:disabled{opacity:.4;cursor:default}
 .High{border-left:8px solid var(--tomato)}.Medium{border-left:8px solid var(--butter)}.Low{border-left:8px solid var(--basil)}
 .late{background:#ffe1da}
 .acts{display:flex;gap:6px;margin-top:8px}
-@media(max-width:700px){#board{grid-template-columns:1fr}form>*{width:100%}}
+@media(max-width:700px){#board{grid-template-columns:1fr}form>*,.field input,.field select{width:100%}}
 </style>
 </head>
 <body>
 <header><h1>Order Up</h1>The club kitchen: every task is an order, every member a chef.</header>
 <main>
 <form id="form" novalidate>
-  <input id="title" placeholder="Order (task)" maxlength="60" aria-label="Task">
-  <input id="chef" placeholder="Chef (member)" maxlength="30" aria-label="Member">
-  <input id="date" type="date" aria-label="Deadline">
-  <select id="priority" aria-label="Priority"><option>High</option><option selected>Medium</option><option>Low</option></select>
-  <label><input id="outdoor" type="checkbox"> Outdoor task</label>
+  <label class="field">Task<input id="title" placeholder="Order (task)" maxlength="60"></label>
+  <label class="field">Chef<input id="chef" placeholder="Chef (member)" maxlength="30"></label>
+  <label class="field">Deadline<input id="date" type="date"></label>
+  <label class="field">Priority<select id="priority"><option>High</option><option selected>Medium</option><option>Low</option></select></label>
+  <label class="check"><input id="outdoor" type="checkbox"> Outdoor task</label>
   <button>Place order</button>
   <div id="error" role="alert"></div>
 </form>
@@ -61,6 +65,21 @@ function today() {
   const d = new Date();
   d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
   return d.toISOString().slice(0, 10);
+}
+function maxDate() {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() + 2);
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 10);
+}
+function clearError() {
+  $("error").textContent = "";
+  ["title", "chef", "date"].forEach(id => $(id).removeAttribute("aria-invalid"));
+}
+function showError(msg, badIds) {
+  $("error").textContent = msg;
+  badIds.forEach(id => $(id).setAttribute("aria-invalid", "true"));
+  if (badIds.length) $(badIds[0]).focus();
 }
 // Make typed text safe before putting it in HTML
 function safe(text) {
@@ -139,12 +158,21 @@ function render() {
   }).join("");
 }
 
+$("date").min = today();
+$("date").max = maxDate();
+$("form").addEventListener("input", clearError);
+
 $("form").addEventListener("submit", e => {
   e.preventDefault();
+  clearError();
   const title = $("title").value.trim(), chef = $("chef").value.trim(), date = $("date").value;
-  if (!title || !chef || !date) return $("error").textContent = "Fill in the task, chef and deadline.";
-  if (date < today()) return $("error").textContent = "The deadline can't be in the past.";
-  $("error").textContent = "";
+  const missing = [];
+  if (!title) missing.push("title");
+  if (!chef) missing.push("chef");
+  if (!date) missing.push("date");
+  if (missing.length) return showError("Fill in the task, chef and deadline.", missing);
+  if (date < today()) return showError("The deadline can't be in the past.", ["date"]);
+  if (date > maxDate()) return showError("Pick a deadline within the next 2 years.", ["date"]);
   const order = { id: Date.now(), title, chef, date, priority: $("priority").value, outdoor: $("outdoor").checked, stage: 0 };
   orders.push(order);
   save();
