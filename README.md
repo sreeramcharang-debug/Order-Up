@@ -15,4 +15,4 @@ Open `index.html` in a browser. No installs and no backend.
 Outdoor work can be ruined by rain. For active outdoor orders, Open-Meteo fetches the 16-day rain forecast for Vellore once and shares it across cards, skipping served and past orders. It includes a loading state, an 8-second timeout and a retry button. The board works without it.
 
 ## Screenshots
-(add yours here)
+![Order Up club kitchen board](screenshot.png)
