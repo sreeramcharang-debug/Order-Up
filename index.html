@@ -29,8 +29,16 @@ button:disabled{opacity:.4;cursor:default}
 .ticket h3{margin:0 0 6px;font-size:1.05rem;overflow-wrap:anywhere}
 .High{border-left:8px solid var(--tomato)}.Medium{border-left:8px solid var(--butter)}.Low{border-left:8px solid var(--basil)}
 .late{background:#ffe1da}
-.acts{display:flex;gap:6px;margin-top:8px}
-@media(max-width:700px){#board{grid-template-columns:1fr}form>*,.field input,.field select{width:100%}}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.acts button{min-width:44px;min-height:44px;padding:8px 12px}
+button[data-move="-1"]::before{content:"\2190 "}
+button[data-move="1"]::after{content:" \2192"}
+@media(max-width:700px){
+  #board{grid-template-columns:1fr}
+  form>*,.field input,.field select{width:100%}
+  button[data-move="-1"]::before{content:"\2191 "}
+  button[data-move="1"]::after{content:" \2193"}
+}
 </style>
 </head>
 <body>
@@ -149,8 +157,8 @@ function render() {
         <div>Due: ${o.date} ${late ? "<b>OVERDUE</b>" : ""}</div>
         <div>Priority: ${o.priority}</div>${rainLine(o)}
         <div class="acts">
-          <button data-move="-1" ${s === 0 ? "disabled" : ""} aria-label="Move back">&larr;</button>
-          <button data-move="1" ${s === 2 ? "disabled" : ""} aria-label="Move forward">&rarr;</button>
+          <button data-move="-1" ${s === 0 ? "disabled" : ""}>Back</button>
+          <button data-move="1" ${s === 2 ? "disabled" : ""}>Next</button>
           <button data-del>Delete</button>
         </div></article>`;
     }).join("");
