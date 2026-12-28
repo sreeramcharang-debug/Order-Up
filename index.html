@@ -98,22 +98,30 @@ function rainLine(o) {
     : `<div>Rain chance ${w.chance}%</div>`;
 }
 
+function chefKey(name) {
+  return name.trim().toLowerCase();
+}
+
 function render() {
-  const chefs = [...new Set(orders.map(o => o.chef))];
-  const chosen = chefs.includes($("filter").value) ? $("filter").value : "";
+  const chefMap = new Map();
+  orders.forEach(o => {
+    const key = chefKey(o.chef);
+    if (!chefMap.has(key)) chefMap.set(key, o.chef.trim());
+  });
+  const chosen = chefMap.has($("filter").value) ? $("filter").value : "";
   $("filter").innerHTML = '<option value="">Everyone</option>' +
-    chefs.map(c => `<option>${safe(c)}</option>`).join("");
+    [...chefMap].map(([key, label]) => `<option value="${safe(key)}">${safe(label)}</option>`).join("");
   $("filter").value = chosen;
 
   const served = orders.filter(o => o.stage === 2).length;
-  const perChef = chefs.map(c => {
-    const mine = orders.filter(o => o.chef === c);
-    return `${safe(c)}: ${mine.length} (${mine.filter(o => o.stage === 2).length} served)`;
+  const perChef = [...chefMap].map(([key, label]) => {
+    const mine = orders.filter(o => chefKey(o.chef) === key);
+    return `${safe(label)}: ${mine.length} (${mine.filter(o => o.stage === 2).length} served)`;
   });
   $("summary").innerHTML = `<b>Total ${orders.length} | Pending ${orders.length - served} | Served ${served}</b><br>${perChef.join(" | ")}`;
 
   $("board").innerHTML = STAGES.map((name, s) => {
-    const list = orders.filter(o => o.stage === s && (!chosen || o.chef === chosen));
+    const list = orders.filter(o => o.stage === s && (!chosen || chefKey(o.chef) === chosen));
     const cards = list.map(o => {
       const late = s < 2 && o.date < today();
       return `<article class="ticket ${o.priority} ${late ? "late" : ""}" draggable="true" data-id="${o.id}">
