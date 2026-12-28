@@ -64,7 +64,7 @@ const $ = id => document.getElementById(id);
 // Load saved orders. If storage is empty or broken, start with none.
 let orders = [];
 try { orders = JSON.parse(localStorage.getItem("orders")) || []; } catch (e) {}
-const weather = {}; // rain results, keyed by date
+const forecast = { state: "idle", byDate: {} }; // one shared 16-day forecast
 
 function save() {
   try { localStorage.setItem("orders", JSON.stringify(orders)); } catch (e) {}
@@ -96,33 +96,47 @@ function safe(text) {
   return div.innerHTML.replace(/"/g, "&quot;");
 }
 
-// Public API (Open-Meteo): will it rain in Vellore on this date?
-async function checkRain(date) {
-  weather[date] = { state: "loading" };
+// Public API (Open-Meteo): fetch the 16-day rain forecast for Vellore once
+async function loadForecast() {
+  if (forecast.state === "loading") return;
+  forecast.state = "loading";
   render();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
     const url = "https://api.open-meteo.com/v1/forecast?latitude=12.97&longitude=79.16" +
       "&daily=precipitation_probability_max&timezone=Asia%2FKolkata&forecast_days=16";
-    const res = await fetch(url);
+    const res = await fetch(url, { signal: controller.signal });
     if (!res.ok) throw new Error("bad response");
     const daily = (await res.json()).daily;
-    const i = daily.time.indexOf(date);
-    weather[date] = { state: "done", chance: i < 0 ? null : daily.precipitation_probability_max[i] };
+    if (!daily || !Array.isArray(daily.time) || !Array.isArray(daily.precipitation_probability_max)) {
+      throw new Error("bad data");
+    }
+    const byDate = {};
+    daily.time.forEach((day, i) => { byDate[day] = daily.precipitation_probability_max[i]; });
+    forecast.byDate = byDate;
+    forecast.state = "done";
   } catch (e) {
-    weather[date] = { state: "failed" };
+    forecast.state = "failed";
+  } finally {
+    clearTimeout(timer);
   }
   render();
 }
 
+function needForecast() {
+  return orders.some(o => o.outdoor && o.stage < 2 && o.date >= today());
+}
+
 function rainLine(o) {
-  if (!o.outdoor || o.stage === 2) return "";
-  const w = weather[o.date];
-  if (!w || w.state === "loading") return "<div>Checking rain...</div>";
-  if (w.state === "failed") return `<div>Weather unavailable <button data-retry="${o.date}">Retry</button></div>`;
-  if (w.chance == null) return "<div>No forecast for this date yet</div>";
-  return w.chance >= 50
-    ? `<div><b>Rain likely (${w.chance}%). Plan an indoor backup.</b></div>`
-    : `<div>Rain chance ${w.chance}%</div>`;
+  if (!o.outdoor || o.stage === 2 || o.date < today()) return "";
+  if (forecast.state === "loading" || forecast.state === "idle") return "<div>Checking rain...</div>";
+  if (forecast.state === "failed") return '<div>Weather unavailable <button data-retry>Retry</button></div>';
+  const chance = forecast.byDate[o.date];
+  if (chance == null) return "<div>No forecast for this date yet</div>";
+  return chance >= 50
+    ? `<div><b>Rain likely (${chance}%). Plan an indoor backup.</b></div>`
+    : `<div>Rain chance ${chance}%</div>`;
 }
 
 function chefKey(name) {
@@ -186,19 +200,20 @@ $("form").addEventListener("submit", e => {
   save();
   e.target.reset();
   render();
-  if (order.outdoor) checkRain(date);
+  if (order.outdoor && forecast.state !== "done") loadForecast();
 });
 
 // Buttons work on both mouse and touch screens
 $("board").addEventListener("click", e => {
   const btn = e.target.closest("button");
   if (!btn) return;
-  if (btn.dataset.retry) return checkRain(btn.dataset.retry);
+  if (btn.hasAttribute("data-retry")) return loadForecast();
   const id = Number(btn.closest(".ticket").dataset.id);
   if (btn.hasAttribute("data-del")) orders = orders.filter(o => o.id !== id);
   else orders.find(o => o.id === id).stage += Number(btn.dataset.move);
   save();
   render();
+  if (forecast.state === "idle" && needForecast()) loadForecast();
 });
 
 // Drag and drop for desktop
@@ -230,11 +245,12 @@ $("board").addEventListener("drop", e => {
   order.stage = Number(col.dataset.stage);
   save();
   render();
+  if (forecast.state === "idle" && needForecast()) loadForecast();
 });
 
 $("filter").addEventListener("change", render);
 render();
-[...new Set(orders.filter(o => o.outdoor).map(o => o.date))].forEach(checkRain);
+if (needForecast()) loadForecast();
 </script>
 </body>
 </html>
