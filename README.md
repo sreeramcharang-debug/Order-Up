@@ -5,14 +5,14 @@ A club task manager that runs like a kitchen: tasks are orders, members are chef
 Open `index.html` in a browser. No installs and no backend.
 
 ## Features
-- To Do, In Progress and Served board (drag on desktop, arrow buttons on touch screens)
-- Order form with checks for empty fields and past dates
-- Kitchen summary, per-chef counts and a chef filter
+- To Do, In Progress and Served board (drag on desktop with drop-column highlight, large Back/Next buttons on touch screens with direction arrows that match desktop or stacked mobile layouts)
+- Labeled order form with checks for empty fields, past dates and dates more than 2 years away, plus clear error highlighting and focus
+- Kitchen summary, case-insensitive per-chef counts and a chef filter
 - Overdue highlight and delete
-- Saves in localStorage
+- Saves in localStorage, with safe checks for damaged data and warnings if saving fails
 
 ## Problem the API solves
-Outdoor work can be ruined by rain. For outdoor orders, Open-Meteo shows the rain chance in Vellore on the deadline (up to 16 days ahead), with loading and retry states. The board works without it.
+Outdoor work can be ruined by rain. For active outdoor orders, Open-Meteo fetches the 16-day rain forecast for Vellore once and shares it across cards, skipping served and past orders. It includes a loading state, an 8-second timeout and a retry button. The board works without it.
 
 ## Screenshots
 (add yours here)
