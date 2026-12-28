@@ -7,5 +7,5 @@
   4. Make mobile move buttons at least 44px tall with Back/Next labels and layout-matching arrows
   5. Fetch the Open-Meteo forecast once with an 8-second timeout and skip served/past orders
   6. Guard localStorage loading against damaged data and warn if saving fails
-- What I did myself: ran the prompts in Antigravity (the prompts were suggested by Claude) and reviewed the fixes.
+- What I did myself: ran the prompts in Antigravity (few prompts were suggested by Claude) and reviewed the fixes.
 - What I tested and checked myself: the fixes, in my own browser.
