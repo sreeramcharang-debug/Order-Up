@@ -23,6 +23,9 @@ button{cursor:pointer;background:var(--butter);font-weight:700}
 button:disabled{opacity:.4;cursor:default}
 #error,#storage-msg{color:var(--err);font-weight:700;width:100%}
 #storage-msg:empty{display:none}
+#dup-box{background:var(--paper);color:var(--ink);border:2px solid var(--tomato);border-left:8px solid var(--butter);border-radius:4px;padding:12px;margin-bottom:12px}
+#dup-box ul{margin:6px 0 10px;padding-left:20px;overflow-wrap:anywhere}
+#dup-cancel{background:#fff}
 #board{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
 .col{border-top:10px solid var(--steel);padding-top:8px;min-height:160px}
 .col.over{background:#f2c14e44}
@@ -54,6 +57,14 @@ button[data-move="1"]::after{content:" \2192"}
   <button>Place order</button>
   <div id="error" role="alert"></div>
 </form>
+<div id="dup-box" role="alert" hidden>
+  <strong>Possible duplicate order!</strong> Someone is already working on something similar:
+  <ul id="dup-list"></ul>
+  <div class="acts">
+    <button type="button" id="dup-add">Add anyway</button>
+    <button type="button" id="dup-cancel">Cancel</button>
+  </div>
+</div>
 <div id="storage-msg" role="alert"></div>
 <div class="bar"><label>Show chef <select id="filter"></select></label></div>
 <p id="summary"></p>
@@ -217,9 +228,71 @@ function render() {
   }).join("");
 }
 
+const STOP_WORDS = new Set(["the", "a", "an", "to", "for", "of", "and", "in", "on", "at"]);
+let pendingOrder = null;
+
+function cleanWords(text) {
+  const all = text.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+  const words = all.filter(w => !STOP_WORDS.has(w));
+  const list = words.length ? words : all;
+  return list.map(w => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss")) ? w.slice(0, -1) : w);
+}
+
+function isSimilarTitle(a, b) {
+  const wordsA = cleanWords(a);
+  const wordsB = cleanWords(b);
+  if (!wordsA.length || !wordsB.length) return false;
+  if (wordsA.join(" ") === wordsB.join(" ")) return true;
+  const setA = new Set(wordsA);
+  const setB = new Set(wordsB);
+  let shared = 0;
+  setA.forEach(w => { if (setB.has(w)) shared++; });
+  const smaller = Math.min(setA.size, setB.size);
+  return shared / smaller >= 0.6;
+}
+
+function findDuplicates(title) {
+  return orders.filter(o => o.stage < 2 && isSimilarTitle(title, o.title));
+}
+
+function clearDuplicate() {
+  pendingOrder = null;
+  $("dup-box").hidden = true;
+  $("dup-list").innerHTML = "";
+}
+
+function showDuplicateWarning(matches, order) {
+  pendingOrder = order;
+  $("dup-list").innerHTML = matches
+    .map(m => `<li><b>${safe(m.title)}</b> — ${safe(m.chef)} (${STAGES[m.stage]}, due ${safe(m.date)})</li>`)
+    .join("");
+  $("dup-box").hidden = false;
+  $("dup-cancel").focus();
+}
+
+function addOrder(order) {
+  orders.push(order);
+  save();
+  $("form").reset();
+  clearDuplicate();
+  render();
+  if (order.outdoor && forecast.state !== "done") loadForecast();
+}
+
 $("date").min = today();
 $("date").max = maxDate();
-$("form").addEventListener("input", clearError);
+$("form").addEventListener("input", () => {
+  clearError();
+  clearDuplicate();
+});
+
+$("dup-add").addEventListener("click", () => {
+  if (pendingOrder) addOrder(pendingOrder);
+});
+$("dup-cancel").addEventListener("click", () => {
+  clearDuplicate();
+  $("title").focus();
+});
 
 $("form").addEventListener("submit", e => {
   e.preventDefault();
@@ -233,11 +306,9 @@ $("form").addEventListener("submit", e => {
   if (date < today()) return showError("The deadline can't be in the past.", ["date"]);
   if (date > maxDate()) return showError("Pick a deadline within the next 2 years.", ["date"]);
   const order = { id: Date.now(), title, chef, date, priority: $("priority").value, outdoor: $("outdoor").checked, stage: 0 };
-  orders.push(order);
-  save();
-  e.target.reset();
-  render();
-  if (order.outdoor && forecast.state !== "done") loadForecast();
+  const matches = findDuplicates(title);
+  if (matches.length) return showDuplicateWarning(matches, order);
+  addOrder(order);
 });
 
 // Buttons work on both mouse and touch screens
